@@ -67,6 +67,19 @@ CREATE TABLE IF NOT EXISTS transaction_items (
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
 );
 
+-- 5. Tabel Pengguna (Users)
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  email VARCHAR(150) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role ENUM('Admin', 'Manager', 'Kasir') NOT NULL DEFAULT 'Kasir',
+  status ENUM('Aktif', 'Nonaktif') NOT NULL DEFAULT 'Aktif',
+  last_login DATETIME NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
 -- ============================================================
 -- Seed Data Awal (Produk)
 -- ============================================================

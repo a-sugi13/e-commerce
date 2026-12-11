@@ -1,7 +1,13 @@
+import crypto from 'crypto';
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import pool from './db.js';
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return `${salt}:${crypto.scryptSync(password, salt, 64).toString('hex')}`;
+}
 
 dotenv.config();
 
@@ -291,6 +297,74 @@ app.post('/api/v1/transactions', async (req, res) => {
     res.status(400).json({ message: error.message });
   } finally {
     conn.release();
+  }
+});
+
+// ==================== USERS ====================
+app.get('/api/v1/users', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      'SELECT id, name, email, role, status, last_login, created_at FROM users ORDER BY id DESC'
+    );
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/v1/users', async (req, res) => {
+  const { name, email, password, role, status } = req.body;
+  if (!name || !email || !password) {
+    return res.status(400).json({ message: 'Nama, email, dan password wajib diisi' });
+  }
+  try {
+    const [result] = await pool.query(
+      'INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)',
+      [name, email, hashPassword(password), role || 'Kasir', status || 'Aktif']
+    );
+    const [rows] = await pool.query(
+      'SELECT id, name, email, role, status, last_login, created_at FROM users WHERE id = ?',
+      [result.insertId]
+    );
+    return res.status(201).json(rows[0]);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/v1/users/:id', async (req, res) => {
+  const { name, email, password, role, status } = req.body;
+  try {
+    if (password && password.trim()) {
+      await pool.query(
+        'UPDATE users SET name = ?, email = ?, password_hash = ?, role = ?, status = ? WHERE id = ?',
+        [name, email, hashPassword(password.trim()), role || 'Kasir', status || 'Aktif', req.params.id]
+      );
+    } else {
+      await pool.query('UPDATE users SET name = ?, email = ?, role = ?, status = ? WHERE id = ?', [
+        name,
+        email,
+        role || 'Kasir',
+        status || 'Aktif',
+        req.params.id,
+      ]);
+    }
+    const [rows] = await pool.query(
+      'SELECT id, name, email, role, status, last_login, created_at FROM users WHERE id = ?',
+      [req.params.id]
+    );
+    res.json(rows[0]);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+app.delete('/api/v1/users/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM users WHERE id = ?', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
   }
 });
 

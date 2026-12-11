@@ -6,6 +6,7 @@ import ProductListPage from '../pages/products/ProductListPage';
 import TransactionListPage from '../pages/transactions/TransactionListPage';
 import CustomerListPage from '../pages/customers/CustomerListPage';
 import SalesReportPage from '../pages/reports/SalesReportPage';
+import UserListPage from '../pages/users/UserListPage';
 import SettingsPage from '../pages/settings/SettingsPage';
 
 export default function AppRoutes() {
@@ -19,6 +20,7 @@ export default function AppRoutes() {
           <Route path="/transactions" element={<TransactionListPage />} />
           <Route path="/customers" element={<CustomerListPage />} />
           <Route path="/reports" element={<SalesReportPage />} />
+          <Route path="/users" element={<UserListPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -7,6 +7,7 @@ import {
   Receipt,
   Users,
   BarChart3,
+  ShieldCheck,
   Settings,
   Menu,
   X,
@@ -23,6 +24,7 @@ const navItems = [
   { to: '/transactions', label: 'Transaksi', icon: Receipt },
   { to: '/customers', label: 'Pelanggan', icon: Users },
   { to: '/reports', label: 'Laporan', icon: BarChart3 },
+  { to: '/users', label: 'Pengguna', icon: ShieldCheck },
   { to: '/settings', label: 'Pengaturan', icon: Settings },
 ];
 
