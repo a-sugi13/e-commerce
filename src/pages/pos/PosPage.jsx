@@ -232,7 +232,7 @@ export default function PosPage() {
                       {product.sku}
                     </span>
                     <span className="absolute right-2.5 top-2.5 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-sm">
-                      Stok: {product.stock}
+                      Stok: {product.stock} {product.unit_code || 'PCS'}
                     </span>
                   </div>
                   <div className="p-4 pb-0">

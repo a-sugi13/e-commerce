@@ -12,45 +12,93 @@ import {
   X,
 } from 'lucide-react';
 import { productService } from '../../services/productService';
+import { unitService } from '../../services/unitService';
+import { itemGroupService, itemSubgroupService } from '../../services/itemGroupService';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { cn } from '../../utils/cn';
-
-const CATEGORIES = ['Elektronik', 'Fashion', 'Makanan & Minuman', 'Aksesoris'];
 
 const EMPTY_FORM = {
   name: '',
   sku: '',
-  category: 'Elektronik',
+  group_id: '',
+  subgroup_id: '',
   price: '',
   stock: '',
+  unit_id: '',
   image: '',
   image_base64: '',
 };
 
+function generateAutoSku(groupId, subgroupId, groups, subgroups, products) {
+  const group = groups.find((g) => String(g.id) === String(groupId));
+  const subgroup = subgroups.find((s) => String(s.id) === String(subgroupId));
+  if (!group || !subgroup) return '';
+
+  const prefix = subgroup.code.startsWith(`${group.code}-`)
+    ? subgroup.code
+    : `${group.code}-${subgroup.code}`;
+
+  const matchingSeqs = products
+    .filter(
+      (p) =>
+        p.sku?.toUpperCase().startsWith(`${prefix}-`) ||
+        (String(p.group_id) === String(groupId) && String(p.subgroup_id) === String(subgroupId))
+    )
+    .map((p) => {
+      const m = p.sku?.match(/(\d+)$/);
+      return m ? Number(m[1]) : 0;
+    });
+
+  const nextNum = (matchingSeqs.length > 0 ? Math.max(...matchingSeqs) : 0) + 1;
+  return `${prefix}-${String(nextNum).padStart(3, '0')}`;
+}
+
 export default function ProductListPage() {
   const [products, setProducts] = useState([]);
+  const [units, setUnits] = useState([]);
+  const [groups, setGroups] = useState([]);
+  const [subgroups, setSubgroups] = useState([]);
   const [search, setSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('Semua');
+  const [groupFilter, setGroupFilter] = useState('Semua');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   useEffect(() => {
-    productService
-      .getAll()
-      .then(setProducts)
-      .catch(() => toast.error('Gagal memuat produk dari MySQL'));
+    Promise.all([
+      productService.getAll(),
+      unitService.getAll(),
+      itemGroupService.getAll(),
+      itemSubgroupService.getAll(),
+    ])
+      .then(([prodData, unitData, groupData, subData]) => {
+        setProducts(prodData);
+        setUnits(unitData);
+        setGroups(groupData);
+        setSubgroups(subData);
+      })
+      .catch(() => toast.error('Gagal memuat master produk dari MySQL'));
   }, []);
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
-      const matchCategory = categoryFilter === 'Semua' || p.category === categoryFilter;
+      const matchGroup = groupFilter === 'Semua' || String(p.group_id) === String(groupFilter);
       const q = search.trim().toLowerCase();
-      const matchSearch = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
-      return matchCategory && matchSearch;
+      const matchSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        (p.group_name || '').toLowerCase().includes(q) ||
+        (p.subgroup_name || '').toLowerCase().includes(q);
+      return matchGroup && matchSearch;
     });
-  }, [products, search, categoryFilter]);
+  }, [products, search, groupFilter]);
+
+  const availableSubgroups = useMemo(
+    () => subgroups.filter((s) => String(s.group_id) === String(formData.group_id)),
+    [subgroups, formData.group_id]
+  );
 
   const summary = useMemo(() => {
     const totalStock = products.reduce((sum, p) => sum + p.stock, 0);
@@ -66,7 +114,24 @@ export default function ProductListPage() {
 
   const openAddModal = () => {
     setEditingProduct(null);
-    setFormData(EMPTY_FORM);
+    const defaultUnit = units.find((u) => u.code === 'PCS') || units[0];
+    const defaultGroup = groups[0];
+    const defaultSub = defaultGroup
+      ? subgroups.find((s) => String(s.group_id) === String(defaultGroup.id))
+      : null;
+
+    const autoSku =
+      defaultGroup && defaultSub
+        ? generateAutoSku(defaultGroup.id, defaultSub.id, groups, subgroups, products)
+        : '';
+
+    setFormData({
+      ...EMPTY_FORM,
+      group_id: defaultGroup ? String(defaultGroup.id) : '',
+      subgroup_id: defaultSub ? String(defaultSub.id) : '',
+      sku: autoSku,
+      unit_id: defaultUnit ? String(defaultUnit.id) : '',
+    });
     setIsModalOpen(true);
   };
 
@@ -75,13 +140,44 @@ export default function ProductListPage() {
     setFormData({
       name: product.name,
       sku: product.sku,
-      category: product.category,
+      group_id: product.group_id ? String(product.group_id) : '',
+      subgroup_id: product.subgroup_id ? String(product.subgroup_id) : '',
       price: String(product.price),
       stock: String(product.stock),
+      unit_id: product.unit_id ? String(product.unit_id) : '',
       image: product.image || '',
       image_base64: '',
     });
     setIsModalOpen(true);
+  };
+
+  const handleGroupChange = (nextGroupId) => {
+    const firstSub = subgroups.find((s) => String(s.group_id) === String(nextGroupId));
+    const nextSubId = firstSub ? String(firstSub.id) : '';
+    const nextSku =
+      !editingProduct && nextGroupId && nextSubId
+        ? generateAutoSku(nextGroupId, nextSubId, groups, subgroups, products)
+        : formData.sku;
+
+    setFormData((prev) => ({
+      ...prev,
+      group_id: nextGroupId,
+      subgroup_id: nextSubId,
+      sku: nextSku,
+    }));
+  };
+
+  const handleSubgroupChange = (nextSubId) => {
+    const nextSku =
+      !editingProduct && formData.group_id && nextSubId
+        ? generateAutoSku(formData.group_id, nextSubId, groups, subgroups, products)
+        : formData.sku;
+
+    setFormData((prev) => ({
+      ...prev,
+      subgroup_id: nextSubId,
+      sku: nextSku,
+    }));
   };
 
   const handleImageFileChange = (e) => {
@@ -107,7 +203,11 @@ export default function ProductListPage() {
     const stock = Number(formData.stock);
 
     if (!formData.name.trim() || !formData.sku.trim()) {
-      toast.error('Nama produk dan SKU wajib diisi');
+      toast.error('Nama produk dan kode produk (SKU) wajib diisi');
+      return;
+    }
+    if (!formData.group_id || !formData.subgroup_id) {
+      toast.error('Kelompok barang dan sub kelompok barang wajib dipilih');
       return;
     }
     if (Number.isNaN(price) || price <= 0) {
@@ -119,12 +219,17 @@ export default function ProductListPage() {
       return;
     }
 
+    const selectedGroup = groups.find((g) => String(g.id) === String(formData.group_id));
+
     const payload = {
       name: formData.name.trim(),
       sku: formData.sku.trim().toUpperCase(),
-      category: formData.category,
+      category: selectedGroup ? selectedGroup.name : 'Umum',
+      group_id: Number(formData.group_id),
+      subgroup_id: Number(formData.subgroup_id),
       price,
       stock,
+      unit_id: formData.unit_id ? Number(formData.unit_id) : null,
       image: formData.image.trim() || null,
       image_base64: formData.image_base64 || null,
     };
@@ -137,7 +242,7 @@ export default function ProductListPage() {
       } else {
         const created = await productService.create(payload);
         setProducts((prev) => [created, ...prev]);
-        toast.success(`Produk "${created.name}" berhasil disimpan ke MySQL`);
+        toast.success(`Produk "${created.name}" (${created.sku}) berhasil disimpan ke MySQL`);
       }
 
       setIsModalOpen(false);
@@ -175,9 +280,9 @@ export default function ProductListPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Manajemen Produk</h2>
+          <h2 className="text-2xl font-bold text-slate-900">Master Produk</h2>
           <p className="text-sm text-slate-500">
-            Kelola katalog produk, harga jual, dan ketersediaan stok toko Anda.
+            Kelola katalog barang, kelompok &amp; sub kelompok, satuan terkecil, serta stok toko.
           </p>
         </div>
         <button
@@ -243,25 +348,37 @@ export default function ProductListPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari produk berdasarkan nama atau SKU..."
+            placeholder="Cari nama produk, SKU, kelompok, atau sub kelompok..."
             className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-10 pr-4 text-sm text-slate-800 outline-none focus:border-brand-500 focus:bg-white focus:ring-2 focus:ring-brand-500/20"
           />
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {['Semua', ...CATEGORIES].map((cat) => (
+          <button
+            type="button"
+            onClick={() => setGroupFilter('Semua')}
+            className={cn(
+              'rounded-lg px-3 py-1.5 text-xs font-medium transition',
+              groupFilter === 'Semua'
+                ? 'bg-brand-600 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            )}
+          >
+            Semua
+          </button>
+          {groups.map((g) => (
             <button
-              key={cat}
+              key={g.id}
               type="button"
-              onClick={() => setCategoryFilter(cat)}
+              onClick={() => setGroupFilter(String(g.id))}
               className={cn(
                 'rounded-lg px-3 py-1.5 text-xs font-medium transition',
-                categoryFilter === cat
+                String(groupFilter) === String(g.id)
                   ? 'bg-brand-600 text-white'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               )}
             >
-              {cat}
+              {g.name}
             </button>
           ))}
         </div>
@@ -273,9 +390,10 @@ export default function ProductListPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-500">
               <tr>
-                <th className="px-5 py-3.5 font-medium">SKU</th>
+                <th className="px-5 py-3.5 font-medium">Kode Produk</th>
                 <th className="px-5 py-3.5 font-medium">Nama Produk</th>
-                <th className="px-5 py-3.5 font-medium">Kategori</th>
+                <th className="px-5 py-3.5 font-medium">Kelompok &amp; Sub Kelompok</th>
+                <th className="px-5 py-3.5 text-center font-medium">Satuan Terkecil</th>
                 <th className="px-5 py-3.5 text-right font-medium">Harga</th>
                 <th className="px-5 py-3.5 text-center font-medium">Stok</th>
                 <th className="px-5 py-3.5 text-center font-medium">Status</th>
@@ -287,7 +405,7 @@ export default function ProductListPage() {
                 const badge = getStockBadge(product.stock);
                 return (
                   <tr key={product.id} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-semibold text-slate-600">
+                    <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-brand-700">
                       {product.sku}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 font-medium text-slate-900">
@@ -301,14 +419,24 @@ export default function ProductListPage() {
                         <span>{product.name}</span>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3.5 text-slate-600">
-                      {product.category}
+                    <td className="whitespace-nowrap px-5 py-3.5">
+                      <div className="text-xs font-semibold text-slate-800">
+                        {product.group_name || product.category || '-'}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500">
+                        {product.subgroup_name || '-'}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-center">
+                      <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-xs font-semibold text-indigo-700">
+                        {product.unit_code || 'PCS'}
+                      </span>
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right font-semibold text-slate-900">
                       {formatCurrency(product.price)}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-center font-medium text-slate-700">
-                      {product.stock}
+                      {product.stock} {product.unit_code || 'PCS'}
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-center">
                       <span
@@ -346,7 +474,7 @@ export default function ProductListPage() {
 
               {filteredProducts.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={8} className="px-5 py-10 text-center text-sm text-slate-500">
                     Tidak ada produk yang cocok dengan pencarian Anda.
                   </td>
                 </tr>
@@ -359,7 +487,7 @@ export default function ProductListPage() {
       {/* Add / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-lg font-bold text-slate-900">
                 {editingProduct ? 'Edit Produk' : 'Tambah Produk Baru'}
@@ -374,56 +502,82 @@ export default function ProductListPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nama Produk
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Mouse Wireless Silent"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                />
-              </div>
-
+              {/* Kelompok & Sub Kelompok */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Kode SKU
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.sku}
-                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
-                    placeholder="ELK-004"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Kategori
+                    Kelompok Barang
                   </label>
                   <select
-                    value={formData.category}
-                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                    required
+                    value={formData.group_id}
+                    onChange={(e) => handleGroupChange(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                   >
-                    {CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
+                    <option value="">-- Pilih Kelompok --</option>
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.code} - {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Sub Kelompok Barang
+                  </label>
+                  <select
+                    required
+                    value={formData.subgroup_id}
+                    onChange={(e) => handleSubgroupChange(e.target.value)}
+                    disabled={!formData.group_id}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 disabled:bg-slate-100"
+                  >
+                    <option value="">-- Pilih Sub Kelompok --</option>
+                    {availableSubgroups.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.code} - {s.name}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
 
+              {/* Kode Produk Auto-Generate & Nama */}
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Kode Produk (Auto)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.sku}
+                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                    placeholder="ELK-AUD-001"
+                    className="w-full rounded-lg border border-slate-200 bg-brand-50/50 px-3 py-2 font-mono text-xs font-bold uppercase text-brand-700 outline-none focus:border-brand-500"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Produk
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="Contoh: Mouse Wireless Silent"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Harga (Rp)
+                    Harga Jual (Rp)
                   </label>
                   <input
                     type="number"
@@ -447,6 +601,29 @@ export default function ProductListPage() {
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Satuan Terkecil (Base Unit)
+                </label>
+                <select
+                  required
+                  value={formData.unit_id}
+                  onChange={(e) => setFormData({ ...formData, unit_id: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                >
+                  <option value="">-- Pilih Satuan Terkecil --</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.code} - {u.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Satuan stok terkecil di gudang &amp; kasir. Transaksi Purchase Order akan
+                  menggunakan satuan konversi.
+                </p>
               </div>
 
               <div>

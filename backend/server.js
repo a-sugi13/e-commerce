@@ -34,9 +34,18 @@ function formatProductRow(req, row) {
     id: row.id,
     sku: row.sku,
     name: row.name,
-    category: row.category,
+    category: row.group_name || row.category,
+    group_id: row.group_id || null,
+    group_code: row.group_code || null,
+    group_name: row.group_name || row.category || null,
+    subgroup_id: row.subgroup_id || null,
+    subgroup_code: row.subgroup_code || null,
+    subgroup_name: row.subgroup_name || null,
     price: Number(row.price),
     stock: Number(row.stock),
+    unit_id: row.unit_id || null,
+    unit_code: row.unit_code || 'PCS',
+    unit_name: row.unit_name || 'Pieces / Buah',
     image: row.has_blob
       ? `${baseUrl}/api/v1/products/${row.id}/image?v=${version}`
       : row.image || null,
@@ -54,11 +63,22 @@ app.get('/api/v1/health', async (_req, res) => {
 });
 
 // ==================== PRODUCTS ====================
+const PRODUCT_SELECT = `
+  SELECT p.id, p.sku, p.name, p.category, p.group_id, p.subgroup_id,
+         g.code AS group_code, g.name AS group_name,
+         sg.code AS subgroup_code, sg.name AS subgroup_name,
+         p.price, p.stock, p.unit_id,
+         u.code AS unit_code, u.name AS unit_name,
+         p.image, (p.image_blob IS NOT NULL) AS has_blob, p.updated_at
+  FROM products p
+  LEFT JOIN item_groups g ON g.id = p.group_id
+  LEFT JOIN item_subgroups sg ON sg.id = p.subgroup_id
+  LEFT JOIN units u ON u.id = p.unit_id
+`;
+
 app.get('/api/v1/products', async (req, res) => {
   try {
-    const [rows] = await pool.query(
-      'SELECT id, sku, name, category, price, stock, image, (image_blob IS NOT NULL) AS has_blob, updated_at FROM products ORDER BY id DESC'
-    );
+    const [rows] = await pool.query(`${PRODUCT_SELECT} ORDER BY p.id DESC`);
     res.json(rows.map((row) => formatProductRow(req, row)));
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -82,26 +102,27 @@ app.get('/api/v1/products/:id/image', async (req, res) => {
 });
 
 app.post('/api/v1/products', async (req, res) => {
-  const { sku, name, category, price, stock, image, image_base64 } = req.body;
+  const { sku, name, category, group_id, subgroup_id, price, stock, unit_id, image, image_base64 } =
+    req.body;
   const parsed = parseBase64Image(image_base64);
   try {
     const [result] = await pool.query(
-      'INSERT INTO products (sku, name, category, price, stock, image, image_blob, image_mime) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO products (sku, name, category, group_id, subgroup_id, price, stock, unit_id, image, image_blob, image_mime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         sku,
         name,
-        category,
+        category || 'Umum',
+        group_id ? Number(group_id) : null,
+        subgroup_id ? Number(subgroup_id) : null,
         price,
         stock,
+        unit_id ? Number(unit_id) : null,
         image || null,
         parsed ? parsed.buffer : null,
         parsed ? parsed.mime : null,
       ]
     );
-    const [rows] = await pool.query(
-      'SELECT id, sku, name, category, price, stock, image, (image_blob IS NOT NULL) AS has_blob, updated_at FROM products WHERE id = ?',
-      [result.insertId]
-    );
+    const [rows] = await pool.query(`${PRODUCT_SELECT} WHERE p.id = ?`, [result.insertId]);
     res.status(201).json(formatProductRow(req, rows[0]));
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -109,24 +130,46 @@ app.post('/api/v1/products', async (req, res) => {
 });
 
 app.put('/api/v1/products/:id', async (req, res) => {
-  const { sku, name, category, price, stock, image, image_base64 } = req.body;
+  const { sku, name, category, group_id, subgroup_id, price, stock, unit_id, image, image_base64 } =
+    req.body;
   const parsed = parseBase64Image(image_base64);
   try {
     if (parsed) {
       await pool.query(
-        'UPDATE products SET sku = ?, name = ?, category = ?, price = ?, stock = ?, image = ?, image_blob = ?, image_mime = ? WHERE id = ?',
-        [sku, name, category, price, stock, image || null, parsed.buffer, parsed.mime, req.params.id]
+        'UPDATE products SET sku = ?, name = ?, category = ?, group_id = ?, subgroup_id = ?, price = ?, stock = ?, unit_id = ?, image = ?, image_blob = ?, image_mime = ? WHERE id = ?',
+        [
+          sku,
+          name,
+          category || 'Umum',
+          group_id ? Number(group_id) : null,
+          subgroup_id ? Number(subgroup_id) : null,
+          price,
+          stock,
+          unit_id ? Number(unit_id) : null,
+          image || null,
+          parsed.buffer,
+          parsed.mime,
+          req.params.id,
+        ]
       );
     } else {
       await pool.query(
-        'UPDATE products SET sku = ?, name = ?, category = ?, price = ?, stock = ?, image = COALESCE(?, image) WHERE id = ?',
-        [sku, name, category, price, stock, image || null, req.params.id]
+        'UPDATE products SET sku = ?, name = ?, category = ?, group_id = ?, subgroup_id = ?, price = ?, stock = ?, unit_id = ?, image = COALESCE(?, image) WHERE id = ?',
+        [
+          sku,
+          name,
+          category || 'Umum',
+          group_id ? Number(group_id) : null,
+          subgroup_id ? Number(subgroup_id) : null,
+          price,
+          stock,
+          unit_id ? Number(unit_id) : null,
+          image || null,
+          req.params.id,
+        ]
       );
     }
-    const [rows] = await pool.query(
-      'SELECT id, sku, name, category, price, stock, image, (image_blob IS NOT NULL) AS has_blob, updated_at FROM products WHERE id = ?',
-      [req.params.id]
-    );
+    const [rows] = await pool.query(`${PRODUCT_SELECT} WHERE p.id = ?`, [req.params.id]);
     res.json(formatProductRow(req, rows[0]));
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -362,6 +405,306 @@ app.put('/api/v1/users/:id', async (req, res) => {
 app.delete('/api/v1/users/:id', async (req, res) => {
   try {
     await pool.query('DELETE FROM users WHERE id = ?', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// ==================== UNITS (SATUAN BARANG) ====================
+app.get('/api/v1/units', async (_req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT * FROM units ORDER BY id DESC');
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/v1/units', async (req, res) => {
+  const { code, name, description, status } = req.body;
+  if (!code || !name) {
+    return res.status(400).json({ message: 'Kode dan nama satuan wajib diisi' });
+  }
+  try {
+    const [result] = await pool.query(
+      'INSERT INTO units (code, name, description, status) VALUES (?, ?, ?, ?)',
+      [code.trim().toUpperCase(), name.trim(), description?.trim() || null, status || 'Aktif']
+    );
+    const [rows] = await pool.query('SELECT * FROM units WHERE id = ?', [result.insertId]);
+    return res.status(201).json(rows[0]);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/v1/units/:id', async (req, res) => {
+  const { code, name, description, status } = req.body;
+  try {
+    await pool.query(
+      'UPDATE units SET code = ?, name = ?, description = ?, status = ? WHERE id = ?',
+      [
+        code.trim().toUpperCase(),
+        name.trim(),
+        description?.trim() || null,
+        status || 'Aktif',
+        req.params.id,
+      ]
+    );
+    const [rows] = await pool.query('SELECT * FROM units WHERE id = ?', [req.params.id]);
+    res.json(rows[0]);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+app.delete('/api/v1/units/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM units WHERE id = ?', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// ==================== ITEM GROUPS (KELOMPOK BARANG) ====================
+app.get('/api/v1/item-groups', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT g.*, COUNT(s.id) AS subgroup_count
+       FROM item_groups g
+       LEFT JOIN item_subgroups s ON s.group_id = g.id
+       GROUP BY g.id
+       ORDER BY g.id DESC`
+    );
+    res.json(rows.map((r) => ({ ...r, subgroup_count: Number(r.subgroup_count) })));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/v1/item-groups', async (req, res) => {
+  const { code, name, description, status } = req.body;
+  if (!code || !name) {
+    return res.status(400).json({ message: 'Kode dan nama kelompok barang wajib diisi' });
+  }
+  try {
+    const [result] = await pool.query(
+      'INSERT INTO item_groups (code, name, description, status) VALUES (?, ?, ?, ?)',
+      [code.trim().toUpperCase(), name.trim(), description?.trim() || null, status || 'Aktif']
+    );
+    const [rows] = await pool.query('SELECT * FROM item_groups WHERE id = ?', [result.insertId]);
+    return res.status(201).json({ ...rows[0], subgroup_count: 0 });
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/v1/item-groups/:id', async (req, res) => {
+  const { code, name, description, status } = req.body;
+  try {
+    await pool.query(
+      'UPDATE item_groups SET code = ?, name = ?, description = ?, status = ? WHERE id = ?',
+      [
+        code.trim().toUpperCase(),
+        name.trim(),
+        description?.trim() || null,
+        status || 'Aktif',
+        req.params.id,
+      ]
+    );
+    const [rows] = await pool.query(
+      `SELECT g.*, COUNT(s.id) AS subgroup_count
+       FROM item_groups g
+       LEFT JOIN item_subgroups s ON s.group_id = g.id
+       WHERE g.id = ?
+       GROUP BY g.id`,
+      [req.params.id]
+    );
+    res.json({ ...rows[0], subgroup_count: Number(rows[0].subgroup_count) });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+app.delete('/api/v1/item-groups/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM item_groups WHERE id = ?', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// ==================== ITEM SUBGROUPS (SUB KELOMPOK BARANG) ====================
+app.get('/api/v1/item-subgroups', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT s.*, g.code AS group_code, g.name AS group_name
+       FROM item_subgroups s
+       JOIN item_groups g ON g.id = s.group_id
+       ORDER BY s.id DESC`
+    );
+    res.json(rows);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/v1/item-subgroups', async (req, res) => {
+  const { group_id, code, name, description, status } = req.body;
+  if (!group_id || !code || !name) {
+    return res.status(400).json({ message: 'Kelompok barang, kode, dan nama wajib diisi' });
+  }
+  try {
+    const [result] = await pool.query(
+      'INSERT INTO item_subgroups (group_id, code, name, description, status) VALUES (?, ?, ?, ?, ?)',
+      [
+        Number(group_id),
+        code.trim().toUpperCase(),
+        name.trim(),
+        description?.trim() || null,
+        status || 'Aktif',
+      ]
+    );
+    const [rows] = await pool.query(
+      `SELECT s.*, g.code AS group_code, g.name AS group_name
+       FROM item_subgroups s
+       JOIN item_groups g ON g.id = s.group_id
+       WHERE s.id = ?`,
+      [result.insertId]
+    );
+    return res.status(201).json(rows[0]);
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/v1/item-subgroups/:id', async (req, res) => {
+  const { group_id, code, name, description, status } = req.body;
+  try {
+    await pool.query(
+      'UPDATE item_subgroups SET group_id = ?, code = ?, name = ?, description = ?, status = ? WHERE id = ?',
+      [
+        Number(group_id),
+        code.trim().toUpperCase(),
+        name.trim(),
+        description?.trim() || null,
+        status || 'Aktif',
+        req.params.id,
+      ]
+    );
+    const [rows] = await pool.query(
+      `SELECT s.*, g.code AS group_code, g.name AS group_name
+       FROM item_subgroups s
+       JOIN item_groups g ON g.id = s.group_id
+       WHERE s.id = ?`,
+      [req.params.id]
+    );
+    res.json(rows[0]);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+app.delete('/api/v1/item-subgroups/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM item_subgroups WHERE id = ?', [req.params.id]);
+    res.json({ deleted: true });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+});
+
+// ==================== UNIT CONVERSIONS (KONVERSI SATUAN) ====================
+app.get('/api/v1/unit-conversions', async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT uc.*,
+              uf.code AS from_code, uf.name AS from_name,
+              ut.code AS to_code, ut.name AS to_name
+       FROM unit_conversions uc
+       JOIN units uf ON uf.id = uc.from_unit_id
+       JOIN units ut ON ut.id = uc.to_unit_id
+       ORDER BY uc.id DESC`
+    );
+    res.json(rows.map((r) => ({ ...r, conversion_factor: Number(r.conversion_factor) })));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.post('/api/v1/unit-conversions', async (req, res) => {
+  const { from_unit_id, to_unit_id, conversion_factor, notes, status } = req.body;
+  if (!from_unit_id || !to_unit_id || !conversion_factor) {
+    return res.status(400).json({ message: 'Satuan asal, satuan tujuan, dan faktor wajib diisi' });
+  }
+  if (Number(from_unit_id) === Number(to_unit_id)) {
+    return res.status(400).json({ message: 'Satuan asal dan satuan tujuan tidak boleh sama' });
+  }
+  try {
+    const [result] = await pool.query(
+      'INSERT INTO unit_conversions (from_unit_id, to_unit_id, conversion_factor, notes, status) VALUES (?, ?, ?, ?, ?)',
+      [
+        Number(from_unit_id),
+        Number(to_unit_id),
+        Number(conversion_factor),
+        notes?.trim() || null,
+        status || 'Aktif',
+      ]
+    );
+    const [rows] = await pool.query(
+      `SELECT uc.*,
+              uf.code AS from_code, uf.name AS from_name,
+              ut.code AS to_code, ut.name AS to_name
+       FROM unit_conversions uc
+       JOIN units uf ON uf.id = uc.from_unit_id
+       JOIN units ut ON ut.id = uc.to_unit_id
+       WHERE uc.id = ?`,
+      [result.insertId]
+    );
+    return res.status(201).json({ ...rows[0], conversion_factor: Number(rows[0].conversion_factor) });
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.put('/api/v1/unit-conversions/:id', async (req, res) => {
+  const { from_unit_id, to_unit_id, conversion_factor, notes, status } = req.body;
+  if (Number(from_unit_id) === Number(to_unit_id)) {
+    return res.status(400).json({ message: 'Satuan asal dan satuan tujuan tidak boleh sama' });
+  }
+  try {
+    await pool.query(
+      'UPDATE unit_conversions SET from_unit_id = ?, to_unit_id = ?, conversion_factor = ?, notes = ?, status = ? WHERE id = ?',
+      [
+        Number(from_unit_id),
+        Number(to_unit_id),
+        Number(conversion_factor),
+        notes?.trim() || null,
+        status || 'Aktif',
+        req.params.id,
+      ]
+    );
+    const [rows] = await pool.query(
+      `SELECT uc.*,
+              uf.code AS from_code, uf.name AS from_name,
+              ut.code AS to_code, ut.name AS to_name
+       FROM unit_conversions uc
+       JOIN units uf ON uf.id = uc.from_unit_id
+       JOIN units ut ON ut.id = uc.to_unit_id
+       WHERE uc.id = ?`,
+      [req.params.id]
+    );
+    return res.json({ ...rows[0], conversion_factor: Number(rows[0].conversion_factor) });
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+});
+
+app.delete('/api/v1/unit-conversions/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM unit_conversions WHERE id = ?', [req.params.id]);
     res.json({ deleted: true });
   } catch (error) {
     res.status(400).json({ message: error.message });
