@@ -49,6 +49,11 @@ export default function PosPage() {
       .catch(() => toast.error('Gagal memuat katalog produk dari MySQL'));
   }, []);
 
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(products.map((p) => p.category).filter(Boolean)));
+    return ['Semua', ...unique];
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     return products.filter((product) => {
       const matchesCategory = selectedCategory === 'Semua' || product.category === selectedCategory;
@@ -173,7 +178,10 @@ export default function PosPage() {
       {/* Left: Product Catalog */}
       <div className="space-y-4 lg:col-span-8">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Kasir (Point of Sale)</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+            Menu Utama &rsaquo; Penjualan
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Penjualan</h2>
           <p className="text-sm text-slate-500">Pilih produk untuk ditambahkan ke keranjang.</p>
         </div>
 
@@ -191,7 +199,7 @@ export default function PosPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((category) => (
+            {categories.map((category) => (
               <button
                 key={category}
                 type="button"
@@ -222,12 +230,23 @@ export default function PosPage() {
               >
                 <div>
                   <div className="relative h-36 w-full overflow-hidden bg-slate-100">
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
+                    {product.image ? (
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-indigo-50 to-sky-50 text-brand-500">
+                        <ShoppingCart className="h-8 w-8 opacity-40" />
+                        {product.drug_class && (
+                          <span className="mt-1.5 rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+                            {product.drug_class}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <span className="absolute left-2.5 top-2.5 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-semibold text-slate-700 shadow-sm backdrop-blur-sm">
                       {product.sku}
                     </span>

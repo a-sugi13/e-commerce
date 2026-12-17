@@ -49,7 +49,10 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Pengaturan Toko</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+            Administrator &rsaquo; Pengaturan Toko
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Pengaturan Toko</h2>
           <p className="text-sm text-slate-500">
             Kelola informasi toko, konfigurasi pajak, struk kasir, dan notifikasi stok.
           </p>

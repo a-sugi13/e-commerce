@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Plus, Search, Pencil, Trash2, FolderTree, CheckCircle2, Layers, X } from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, FolderTree, CheckCircle2, Layers } from 'lucide-react';
 import { itemGroupService, itemSubgroupService } from '../../services/itemGroupService';
+import DraggableModal from '../../components/ui/DraggableModal';
+import Pagination from '../../components/ui/Pagination';
+import { usePagination } from '../../hooks/usePagination';
 import { cn } from '../../utils/cn';
 
 const STATUSES = ['Aktif', 'Nonaktif'];
@@ -50,6 +53,8 @@ export default function ItemSubgroupListPage() {
       return matchGroup && matchSearch;
     });
   }, [subgroups, search, groupFilter]);
+
+  const pagination = usePagination(filteredSubgroups, 15);
 
   const summary = useMemo(() => {
     const active = subgroups.filter((s) => s.status === 'Aktif').length;
@@ -216,7 +221,7 @@ export default function ItemSubgroupListPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-border">
-              {filteredSubgroups.map((sub) => (
+              {pagination.paginatedItems.map((sub) => (
                 <tr key={sub.id} className="hover:bg-slate-50/70">
                   <td className="whitespace-nowrap px-5 py-3.5 font-mono text-xs font-bold text-brand-700">
                     {sub.code}
@@ -272,114 +277,113 @@ export default function ItemSubgroupListPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={pagination.page}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
 
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingSubgroup ? 'Edit Sub Kelompok Barang' : 'Tambah Sub Kelompok Barang'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+        <DraggableModal
+          title={editingSubgroup ? 'Edit Sub Kelompok Barang' : 'Tambah Sub Kelompok Barang'}
+          subtitle="Tahan & geser header untuk memindahkan jendela"
+          variant="purple"
+          onClose={() => setIsModalOpen(false)}
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Kelompok Barang Induk
+              </label>
+              <select
+                required
+                value={formData.group_id}
+                onChange={(e) => setFormData({ ...formData, group_id: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
               >
-                <X className="h-5 w-5" />
-              </button>
+                <option value="">-- Pilih Kelompok Barang --</option>
+                {groups.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.code} - {g.name}
+                  </option>
+                ))}
+              </select>
             </div>
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Kelompok Barang Induk
-                </label>
-                <select
-                  required
-                  value={formData.group_id}
-                  onChange={(e) => setFormData({ ...formData, group_id: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                >
-                  <option value="">-- Pilih Kelompok Barang --</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.code} - {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Kode Sub Kelompok
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                    placeholder="Contoh: ELK-AUD"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">Status</label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  >
-                    {STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nama Sub Kelompok
+                  Kode Sub Kelompok
                 </label>
                 <input
                   type="text"
                   required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Audio & Headphone"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                  value={formData.code}
+                  onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                  placeholder="Contoh: ELK-AUD"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm uppercase outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Keterangan (Opsional)
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  placeholder="Deskripsi singkat sub kelompok..."
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Status</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                 >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  {editingSubgroup ? 'Simpan Perubahan' : 'Tambah Sub Kelompok'}
-                </button>
+                  {STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Nama Sub Kelompok
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Contoh: Audio & Headphone"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Keterangan (Opsional)
+              </label>
+              <textarea
+                rows={2}
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Deskripsi singkat sub kelompok..."
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                {editingSubgroup ? 'Simpan Perubahan' : 'Tambah Sub Kelompok'}
+              </button>
+            </div>
+          </form>
+        </DraggableModal>
       )}
 
       {deleteTarget && (

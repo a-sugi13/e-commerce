@@ -54,7 +54,10 @@ export default function SalesReportPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Laporan Penjualan</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+            Penjualan &rsaquo; Laporan
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Grafik Penjualan</h2>
           <p className="text-sm text-slate-500">
             Analisis omzet, profit bersih, dan margin penjualan per periode.
           </p>

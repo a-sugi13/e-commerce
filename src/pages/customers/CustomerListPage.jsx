@@ -11,9 +11,15 @@ import {
   TrendingUp,
   Mail,
   Phone,
-  X,
 } from 'lucide-react';
 import { customerService } from '../../services/customerService';
+import api from '../../services/api';
+import {
+  openWhatsApp,
+  buildMemberVerifiedMessage,
+  buildMemberRejectedMessage,
+} from '../../utils/whatsapp';
+import DraggableModal from '../../components/ui/DraggableModal';
 import { formatCurrency } from '../../utils/formatCurrency';
 import { formatDate } from '../../utils/formatDate';
 import { cn } from '../../utils/cn';
@@ -130,6 +136,24 @@ export default function CustomerListPage() {
     }
   };
 
+  const handleVerifyMember = async (customer, nextStatus) => {
+    try {
+      await api.put(`/customers/${customer.id}/verify`, { status: nextStatus });
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === customer.id ? { ...c, verification_status: nextStatus } : c))
+      );
+      if (nextStatus === 'Verified') {
+        toast.success(`Member "${customer.name}" terverifikasi! Membuka WhatsApp...`);
+        openWhatsApp(customer.phone, buildMemberVerifiedMessage(customer));
+      } else {
+        toast.success(`Pendaftaran "${customer.name}" ditolak.`);
+        openWhatsApp(customer.phone, buildMemberRejectedMessage(customer));
+      }
+    } catch {
+      toast.error('Gagal memperbarui status verifikasi member');
+    }
+  };
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     try {
@@ -147,7 +171,10 @@ export default function CustomerListPage() {
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Manajemen Pelanggan</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+            Penjualan &rsaquo; Setup
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Manajemen Pelanggan</h2>
           <p className="text-sm text-slate-500">
             Kelola database pelanggan, segmen loyalitas, dan riwayat belanja.
           </p>
@@ -248,6 +275,7 @@ export default function CustomerListPage() {
                 <th className="px-5 py-3.5 font-medium">Pelanggan</th>
                 <th className="px-5 py-3.5 font-medium">Kontak</th>
                 <th className="px-5 py-3.5 font-medium">Kota</th>
+                <th className="px-5 py-3.5 text-center font-medium">Status Verifikasi</th>
                 <th className="px-5 py-3.5 text-center font-medium">Segmen</th>
                 <th className="px-5 py-3.5 text-center font-medium">Pesanan</th>
                 <th className="px-5 py-3.5 text-right font-medium">Total Belanja</th>
@@ -260,7 +288,9 @@ export default function CustomerListPage() {
                 <tr key={customer.id} className="hover:bg-slate-50/70">
                   <td className="whitespace-nowrap px-5 py-3.5">
                     <div className="font-semibold text-slate-900">{customer.name}</div>
-                    <div className="text-xs text-slate-400">{customer.code || customer.id}</div>
+                    <div className="text-xs text-slate-400">
+                      {customer.member_code || customer.code || customer.id}
+                    </div>
                   </td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-xs text-slate-600">
                     <div className="flex items-center gap-1.5">
@@ -273,6 +303,21 @@ export default function CustomerListPage() {
                     </div>
                   </td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-slate-600">{customer.city}</td>
+                  <td className="whitespace-nowrap px-5 py-3.5 text-center">
+                    {customer.verification_status === 'Pending' ? (
+                      <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                        Menunggu Verifikasi
+                      </span>
+                    ) : customer.verification_status === 'Rejected' ? (
+                      <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                        Ditolak
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                        Terverifikasi
+                      </span>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-center">
                     <span
                       className={cn(
@@ -294,6 +339,26 @@ export default function CustomerListPage() {
                   </td>
                   <td className="whitespace-nowrap px-5 py-3.5 text-right">
                     <div className="inline-flex items-center gap-1.5">
+                      {customer.verification_status === 'Pending' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyMember(customer, 'Verified')}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                            title="Verifikasi Member"
+                          >
+                            Verifikasi
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyMember(customer, 'Rejected')}
+                            className="rounded-lg border border-rose-300 px-2 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50"
+                            title="Tolak Member"
+                          >
+                            Tolak
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditModal(customer)}
@@ -329,106 +394,96 @@ export default function CustomerListPage() {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingCustomer ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
+        <DraggableModal
+          title={editingCustomer ? 'Edit Pelanggan' : 'Tambah Pelanggan Baru'}
+          subtitle="Tahan & geser header untuk memindahkan jendela"
+          variant="rose"
+          onClose={() => setIsModalOpen(false)}
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Nama Lengkap
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                placeholder="Contoh: Ahmad Fauzi"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              />
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Email</label>
+              <input
+                type="email"
+                required
+                value={formData.email}
+                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                placeholder="ahmad@email.com"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Nama Lengkap
+                  No. Telepon
                 </label>
                 <input
                   type="text"
-                  required
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Contoh: Ahmad Fauzi"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  placeholder="0812-xxxx-xxxx"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
-
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Email</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Kota</label>
                 <input
-                  type="email"
-                  required
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="ahmad@email.com"
+                  type="text"
+                  value={formData.city}
+                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                  placeholder="Jakarta"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    No. Telepon
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="0812-xxxx-xxxx"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">Kota</label>
-                  <input
-                    type="text"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    placeholder="Jakarta"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
-              </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">Segmen</label>
+              <select
+                value={formData.segment}
+                onChange={(e) => setFormData({ ...formData, segment: e.target.value })}
+                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              >
+                {SEGMENTS.map((seg) => (
+                  <option key={seg} value={seg}>
+                    {seg}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">Segmen</label>
-                <select
-                  value={formData.segment}
-                  onChange={(e) => setFormData({ ...formData, segment: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                >
-                  {SEGMENTS.map((seg) => (
-                    <option key={seg} value={seg}>
-                      {seg}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  {editingCustomer ? 'Simpan Perubahan' : 'Tambah Pelanggan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                {editingCustomer ? 'Simpan Perubahan' : 'Tambah Pelanggan'}
+              </button>
+            </div>
+          </form>
+        </DraggableModal>
       )}
 
       {/* Delete Confirmation Modal */}

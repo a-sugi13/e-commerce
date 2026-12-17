@@ -45,7 +45,10 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Dashboard Penjualan</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+            Menu Utama &rsaquo; Dashboard
+          </p>
+          <h2 className="mt-1 text-2xl font-bold text-slate-900">Dashboard Penjualan</h2>
           <p className="text-sm text-slate-500">
             Ringkasan performa penjualan, profit, dan transaksi terbaru toko Anda.
           </p>

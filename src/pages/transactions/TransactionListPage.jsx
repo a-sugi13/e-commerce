@@ -79,7 +79,10 @@ export default function TransactionListPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold text-slate-900">Riwayat Transaksi</h2>
+        <p className="text-xs font-semibold uppercase tracking-wider text-brand-600">
+          Penjualan &rsaquo; Laporan
+        </p>
+        <h2 className="mt-1 text-2xl font-bold text-slate-900">Riwayat Transaksi Penjualan</h2>
         <p className="text-sm text-slate-500">
           Pantau seluruh transaksi penjualan, status pembayaran, dan detail invoice.
         </p>

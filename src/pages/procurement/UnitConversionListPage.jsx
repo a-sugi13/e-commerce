@@ -1,17 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import {
-  Plus,
-  Search,
-  Pencil,
-  Trash2,
-  ArrowLeftRight,
-  CheckCircle2,
-  Ruler,
-  X,
-} from 'lucide-react';
+import { Plus, Search, Pencil, Trash2, ArrowLeftRight, CheckCircle2, Ruler } from 'lucide-react';
 import { unitConversionService } from '../../services/unitConversionService';
 import { unitService } from '../../services/unitService';
+import DraggableModal from '../../components/ui/DraggableModal';
 import { cn } from '../../utils/cn';
 
 const STATUSES = ['Aktif', 'Nonaktif'];
@@ -317,136 +309,124 @@ export default function UnitConversionListPage() {
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-bold text-slate-900">
-                {editingItem ? 'Edit Konversi Satuan' : 'Tambah Konversi Satuan'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Satuan Asal
-                  </label>
-                  <select
-                    required
-                    value={formData.from_unit_id}
-                    onChange={(e) => setFormData({ ...formData, from_unit_id: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  >
-                    <option value="">-- Pilih --</option>
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.code} - {u.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Satuan Tujuan
-                  </label>
-                  <select
-                    required
-                    value={formData.to_unit_id}
-                    onChange={(e) => setFormData({ ...formData, to_unit_id: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  >
-                    <option value="">-- Pilih --</option>
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.code} - {u.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+        <DraggableModal
+          title={editingItem ? 'Edit Konversi Satuan' : 'Tambah Konversi Satuan'}
+          subtitle="Tahan & geser header untuk memindahkan jendela"
+          variant="amber"
+          onClose={() => setIsModalOpen(false)}
+        >
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Satuan Asal
+                </label>
+                <select
+                  required
+                  value={formData.from_unit_id}
+                  onChange={(e) => setFormData({ ...formData, from_unit_id: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                >
+                  <option value="">-- Pilih --</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.code} - {u.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Faktor Konversi
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    min="0.0001"
-                    required
-                    value={formData.conversion_factor}
-                    onChange={(e) =>
-                      setFormData({ ...formData, conversion_factor: e.target.value })
-                    }
-                    placeholder="Contoh: 12"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">Status</label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
-                  >
-                    {STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Live Formula Preview */}
-              {selectedFromUnit && selectedToUnit && formData.conversion_factor && (
-                <div className="rounded-lg bg-brand-50 px-3.5 py-2.5 text-center font-mono text-xs font-bold text-brand-700">
-                  Preview: 1 {selectedFromUnit.code} = {formData.conversion_factor}{' '}
-                  {selectedToUnit.code}
-                </div>
-              )}
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Keterangan (Opsional)
+                  Satuan Tujuan
                 </label>
-                <textarea
-                  rows={2}
-                  value={formData.notes}
-                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  placeholder="Contoh: 1 Box berisi 12 Pcs"
+                <select
+                  required
+                  value={formData.to_unit_id}
+                  onChange={(e) => setFormData({ ...formData, to_unit_id: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
+                >
+                  <option value="">-- Pilih --</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.code} - {u.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Faktor Konversi
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  min="0.0001"
+                  required
+                  value={formData.conversion_factor}
+                  onChange={(e) => setFormData({ ...formData, conversion_factor: e.target.value })}
+                  placeholder="Contoh: 12"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">Status</label>
+                <select
+                  value={formData.status}
+                  onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500"
                 >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  {editingItem ? 'Simpan Perubahan' : 'Tambah Konversi'}
-                </button>
+                  {STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+
+            {/* Live Formula Preview */}
+            {selectedFromUnit && selectedToUnit && formData.conversion_factor && (
+              <div className="rounded-lg bg-brand-50 px-3.5 py-2.5 text-center font-mono text-xs font-bold text-brand-700">
+                Preview: 1 {selectedFromUnit.code} = {formData.conversion_factor}{' '}
+                {selectedToUnit.code}
+              </div>
+            )}
+
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
+                Keterangan (Opsional)
+              </label>
+              <textarea
+                rows={2}
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                placeholder="Contoh: 1 Box berisi 12 Pcs"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+              >
+                {editingItem ? 'Simpan Perubahan' : 'Tambah Konversi'}
+              </button>
+            </div>
+          </form>
+        </DraggableModal>
       )}
 
       {/* Delete Modal */}
